@@ -2,19 +2,19 @@ package cl.rinconsur.observaciones.service;
 
 import cl.rinconsur.observaciones.model.RegistroObservacion;
 import cl.rinconsur.observaciones.repository.RegistroObservacionRepository;
-import org.springframework.stereotype.Service;
-
-import java.util.List;
-
-
-import java.time.LocalDateTime;
-import java.util.Map;
 import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.List;
+import java.util.Map;
 
 @Service
 public class RegistroObservacionService {
@@ -22,18 +22,16 @@ public class RegistroObservacionService {
     private final RegistroObservacionRepository repository;
 
     private final RestClient usuariosClient =
-        RestClient.create("http://localhost:8082");
+            RestClient.create("http://localhost:8082");
 
     public RegistroObservacionService(RegistroObservacionRepository repository) {
         this.repository = repository;
     }
 
-    // POST: Guardar nueva observación
     public RegistroObservacion guardar(RegistroObservacion registro) {
         registro.setId(null);
         registro.setActivo(true);
 
-        // Regla de negocio: si es Tránsito, no puede tener compras externas
         if ("Tránsito".equalsIgnoreCase(registro.getClasificacion()) ||
             "TRANSITO".equalsIgnoreCase(registro.getClasificacion())) {
             registro.setTieneComprasExternas(false);
@@ -42,18 +40,40 @@ public class RegistroObservacionService {
         return repository.save(registro);
     }
 
-    // GET: Listar todos los registros activos (Para el Administrador / Dashboard)
     public List<RegistroObservacion> listarTodos() {
         return repository.findByActivoTrueOrderByIdDesc();
     }
 
-    // GET: Listar registros activos de un observador específico
     public List<RegistroObservacion> listarPorUsuario(Long usuarioId) {
         return repository.findByUsuarioIdAndActivoTrueOrderByIdDesc(usuarioId);
     }
 
-    // DELETE / PUT: Deshabilitación lógica (Punto 6 del profesor: nunca borrar físicamente)
-    
+    public List<RegistroObservacion> filtrar(
+            Long usuarioId,
+            String fecha,
+            String acceso,
+            String nombreObservador
+    ) {
+        String fechaNormalizada = validarYNormalizarFecha(fecha);
+        if (fechaNormalizada == null) {
+            return List.of();
+        }
+
+        String accesoLimpio = limpiarTexto(acceso);
+        String nombreLimpio = limpiarTexto(nombreObservador);
+
+        String fechaPrefijo = fechaNormalizada + "%";
+        String accesoPatron = (accesoLimpio != null) ? "%" + accesoLimpio.toLowerCase() + "%" : null;
+        String nombrePatron = (nombreLimpio != null) ? "%" + nombreLimpio.toLowerCase() + "%" : null;
+
+        return repository.filtrarObservaciones(
+                usuarioId,
+                fechaPrefijo,
+                accesoPatron,
+                nombrePatron
+        );
+    }
+
     @Transactional
     public void anular(
             Long idRegistro,
@@ -74,12 +94,8 @@ public class RegistroObservacionService {
 
         if (motivoValidado.length() < 10 ||
             motivoValidado.length() > 255 ||
-            motivoValidado.chars().noneMatch(
-                    Character::isLetter
-            ) ||
-            motivoValidado.chars().anyMatch(
-                    Character::isISOControl
-            )) {
+            motivoValidado.chars().noneMatch(Character::isLetter) ||
+            motivoValidado.chars().anyMatch(Character::isISOControl)) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "El motivo debe tener entre 10 y 255 caracteres, incluir letras y no contener caracteres de control"
@@ -128,11 +144,8 @@ public class RegistroObservacionService {
             );
         }
 
-        long idUsuario =
-                ((Number) usuario.get("id")).longValue();
-
-        long rolId =
-                ((Number) usuario.get("rolId")).longValue();
+        long idUsuario = ((Number) usuario.get("id")).longValue();
+        long rolId = ((Number) usuario.get("rolId")).longValue();
 
         if (rolId != 1L && rolId != 2L) {
             throw new ResponseStatusException(
@@ -141,14 +154,11 @@ public class RegistroObservacionService {
             );
         }
 
-        RegistroObservacion registro =
-                repository.findById(idRegistro)
-                        .orElseThrow(() ->
-                                new ResponseStatusException(
-                                        HttpStatus.NOT_FOUND,
-                                        "Observación no encontrada"
-                                )
-                        );
+        RegistroObservacion registro = repository.findById(idRegistro)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Observación no encontrada"
+                ));
 
         if (!Boolean.TRUE.equals(registro.getActivo())) {
             throw new ResponseStatusException(
@@ -158,9 +168,7 @@ public class RegistroObservacionService {
         }
 
         boolean esAdministrador = rolId == 2L;
-
-        boolean esPropietario =
-                registro.getUsuarioId().equals(idUsuario);
+        boolean esPropietario = registro.getUsuarioId().equals(idUsuario);
 
         if (!esAdministrador && !esPropietario) {
             throw new ResponseStatusException(
@@ -177,4 +185,42 @@ public class RegistroObservacionService {
         repository.save(registro);
     }
 
+    private String limpiarTexto(String valor) {
+        if (valor == null || valor.isBlank()) {
+            return null;
+        }
+        return valor.trim();
+    }
+
+    private String validarYNormalizarFecha(String fecha) {
+        String limpia = limpiarTexto(fecha);
+        if (limpia == null) {
+            return null;
+        }
+
+        DateTimeFormatter formatoDestino = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+        LocalDate fechaParseada;
+
+        try {
+            if (limpia.matches("\\d{4}-\\d{2}-\\d{2}")) {
+                fechaParseada = LocalDate.parse(limpia);
+            } else {
+                fechaParseada = LocalDate.parse(limpia, formatoDestino);
+            }
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "La fecha ingresada no tiene un formato válido"
+            );
+        }
+
+        if (fechaParseada.isAfter(LocalDate.now())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "La fecha no puede ser posterior al día de hoy"
+            );
+        }
+
+        return fechaParseada.format(formatoDestino);
+    }
 }

@@ -51,7 +51,20 @@ public class RegistroObservacionController {
         return service.listarPorUsuario(usuarioId);
     }
 
-    
+    @Operation(
+        summary = "Filtrar observaciones activas",
+        description = "Filtra por usuarioId, fecha (dd/MM/yyyy o yyyy-MM-dd), acceso o nombreObservador. Sin filtros retorna lista vacía."
+    )
+    @GetMapping("/filtrar")
+    public List<RegistroObservacion> filtrar(
+            @RequestParam(required = false) Long usuarioId,
+            @RequestParam(required = false) String fecha,
+            @RequestParam(required = false) String acceso,
+            @RequestParam(required = false) String nombreObservador
+    ) {
+        return service.filtrar(usuarioId, fecha, acceso, nombreObservador);
+    }
+
     public record SolicitudAnulacion(
             String rut,
             String contrasena,
@@ -80,5 +93,4 @@ public class RegistroObservacionController {
 
         return ResponseEntity.noContent().build();
     }
-
 }
