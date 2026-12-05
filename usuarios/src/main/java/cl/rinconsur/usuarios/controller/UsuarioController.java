@@ -52,6 +52,18 @@ public class UsuarioController {
         return ResponseEntity.ok(service.listarActivos());
     }
 
+    @Operation(
+        summary = "Listar todos los usuarios",
+        description = "Devuelve todos los usuarios (activos e inactivos) ordenados primero los activos y luego alfabéticamente por nombre completo."
+    )
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Lista completa de usuarios obtenida correctamente")
+    })
+    @GetMapping("/todos")
+    public ResponseEntity<List<Usuario>> listarTodos() {
+        return ResponseEntity.ok(service.listarTodos());
+    }
+
     @Operation(summary = "Buscar usuario por ID", description = "Obtiene los datos completos de un usuario a partir de su ID.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Usuario encontrado"),

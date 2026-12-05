@@ -157,4 +157,20 @@ class UsuarioControllerTest {
         assertEquals(HttpStatus.CONFLICT, err.getStatusCode());
         assertEquals(Map.of("message", "Duplicado"), err.getBody());
     }
+
+    @Test
+    void listarTodos_devuelve200ConActivosEInactivos() {
+        Usuario inactivo = new Usuario();
+        inactivo.setId(2L);
+        inactivo.setNombreCompleto("Luis Slimming");
+        inactivo.setActivo(false);
+
+        when(service.listarTodos()).thenReturn(List.of(usuarioEjemplo, inactivo));
+
+        ResponseEntity<List<Usuario>> resp = controller.listarTodos();
+
+        assertEquals(HttpStatus.OK, resp.getStatusCode());
+        assertEquals(2, resp.getBody().size());
+        assertFalse(resp.getBody().get(1).getActivo());
+    }
 }

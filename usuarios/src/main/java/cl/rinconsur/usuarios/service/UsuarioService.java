@@ -95,6 +95,10 @@ public class UsuarioService {
         return repository.findByActivoTrueOrderByNombreCompletoAsc();
     }
 
+    public List<Usuario> listarTodos() {
+        return repository.findAllByOrderByActivoDescNombreCompletoAsc();
+    }
+
     public Usuario buscarPorId(Long id) {
         return repository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no encontrado"));

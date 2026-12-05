@@ -373,4 +373,22 @@ class UsuarioServiceTest {
         assertEquals(HttpStatus.BAD_REQUEST,
                 assertThrows(ResponseStatusException.class, () -> service.deshabilitar(2L)).getStatusCode());
     }
+
+    @Test
+    void listarTodos_devuelveActivosEInactivosOrdenados() {
+        Usuario activo = crearUsuarioBase();
+        Usuario inactivo = crearUsuarioBase();
+        inactivo.setId(2L);
+        inactivo.setNombreCompleto("Luis Slimming");
+        inactivo.setActivo(false);
+
+        when(repository.findAllByOrderByActivoDescNombreCompletoAsc())
+                .thenReturn(List.of(activo, inactivo));
+
+        List<Usuario> resultado = service.listarTodos();
+
+        assertEquals(2, resultado.size());
+        assertTrue(resultado.get(0).getActivo());
+        assertFalse(resultado.get(1).getActivo());
+    }
 }

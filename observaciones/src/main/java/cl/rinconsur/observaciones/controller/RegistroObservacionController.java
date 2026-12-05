@@ -53,16 +53,19 @@ public class RegistroObservacionController {
 
     @Operation(
         summary = "Filtrar observaciones activas",
-        description = "Filtra por usuarioId, fecha (dd/MM/yyyy o yyyy-MM-dd), acceso o nombreObservador. Sin filtros retorna lista vacía."
+        description = "Filtra por rango de fechas (fechaDesde obligatoria, fechaHasta opcional en dd/MM/yyyy o yyyy-MM-dd), múltiples accesos y múltiples observadores (usuarioIds). Sin fecha retorna lista vacía."
     )
     @GetMapping("/filtrar")
     public List<RegistroObservacion> filtrar(
+            @RequestParam(required = false) List<Long> usuarioIds,
             @RequestParam(required = false) Long usuarioId,
+            @RequestParam(required = false) String fechaDesde,
+            @RequestParam(required = false) String fechaHasta,
             @RequestParam(required = false) String fecha,
-            @RequestParam(required = false) String acceso,
-            @RequestParam(required = false) String nombreObservador
+            @RequestParam(required = false) List<String> accesos,
+            @RequestParam(required = false) String acceso
     ) {
-        return service.filtrar(usuarioId, fecha, acceso, nombreObservador);
+        return service.filtrar(usuarioIds, usuarioId, fechaDesde, fechaHasta, fecha, accesos, acceso);
     }
 
     public record SolicitudAnulacion(

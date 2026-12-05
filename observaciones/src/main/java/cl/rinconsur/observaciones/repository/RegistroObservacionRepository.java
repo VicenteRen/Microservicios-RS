@@ -5,30 +5,29 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDate;
 import java.util.List;
 
 public interface RegistroObservacionRepository extends JpaRepository<RegistroObservacion, Long> {
 
-    // Equivalente a listarTodosLosRegistros() (Solo devuelve registros con activo = true)
     List<RegistroObservacion> findByActivoTrueOrderByIdDesc();
 
-    // Equivalente a listarRegistrosPorUsuario(idUsuario) (Solo devuelve activos de ese observador)
     List<RegistroObservacion> findByUsuarioIdAndActivoTrueOrderByIdDesc(Long usuarioId);
 
-    // Filtrar observaciones activas por usuario, fecha, acceso y/o nombre de observador
     @Query("""
         SELECT r FROM RegistroObservacion r
         WHERE r.activo = true
-          AND (:usuarioId IS NULL OR r.usuarioId = :usuarioId)
-          AND (:fechaPrefijo IS NULL OR r.fechaHora LIKE :fechaPrefijo)
-          AND (:accesoPatron IS NULL OR LOWER(r.accesoDestino) LIKE :accesoPatron)
-          AND (:nombrePatron IS NULL OR LOWER(r.nombreObservador) LIKE :nombrePatron)
+          AND r.fechaObservacion BETWEEN :fechaDesde AND :fechaHasta
+          AND (:filtrarUsuarios = false OR r.usuarioId IN :usuarioIds)
+          AND (:filtrarAccesos = false OR LOWER(r.accesoDestino) IN :accesos)
         ORDER BY r.id DESC
     """)
     List<RegistroObservacion> filtrarObservaciones(
-            @Param("usuarioId") Long usuarioId,
-            @Param("fechaPrefijo") String fechaPrefijo,
-            @Param("accesoPatron") String accesoPatron,
-            @Param("nombrePatron") String nombrePatron
+            @Param("fechaDesde") LocalDate fechaDesde,
+            @Param("fechaHasta") LocalDate fechaHasta,
+            @Param("filtrarUsuarios") boolean filtrarUsuarios,
+            @Param("usuarioIds") List<Long> usuarioIds,
+            @Param("filtrarAccesos") boolean filtrarAccesos,
+            @Param("accesos") List<String> accesos
     );
 }

@@ -5,8 +5,10 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 
 @Data
 @Entity
@@ -40,6 +42,9 @@ public class RegistroObservacion {
     @Column(name = "fecha_hora", nullable = false, length = 30, updatable = false)
     private String fechaHora;
 
+    @Column(name = "fecha_observacion", nullable = false)
+    private LocalDate fechaObservacion;
+
     @NotNull(message = "El ID del usuario es obligatorio")
     @Column(name = "id_usuario", nullable = false)
     private Long usuarioId;
@@ -51,7 +56,6 @@ public class RegistroObservacion {
     @Column(name = "activo", nullable = false)
     private Boolean activo = true;
 
-
     @Column(name = "anulado_por")
     private Long anuladoPor;
 
@@ -61,18 +65,36 @@ public class RegistroObservacion {
     @Column(name = "fecha_anulacion")
     private LocalDateTime fechaAnulacion;
 
-
     @PrePersist
     protected void antesDeGuardar() {
+        LocalDateTime ahora = LocalDateTime.now();
         if (this.fechaHora == null || this.fechaHora.isBlank()) {
             DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
-            this.fechaHora = LocalDateTime.now().format(formatter);
+            this.fechaHora = ahora.format(formatter);
+        }
+        if (this.fechaObservacion == null) {
+            this.fechaObservacion = resolverFechaObservacion(this.fechaHora, ahora.toLocalDate());
         }
         if (this.activo == null) {
             this.activo = true;
         }
         if (this.tieneComprasExternas == null) {
             this.tieneComprasExternas = false;
+        }
+    }
+
+    private static LocalDate resolverFechaObservacion(String fechaHora, LocalDate porDefecto) {
+        if (fechaHora == null || fechaHora.trim().length() < 10) {
+            return porDefecto;
+        }
+        String prefijo = fechaHora.trim().substring(0, 10);
+        try {
+            if (prefijo.matches("\\d{4}-\\d{2}-\\d{2}")) {
+                return LocalDate.parse(prefijo);
+            }
+            return LocalDate.parse(prefijo, DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        } catch (DateTimeParseException e) {
+            return porDefecto;
         }
     }
 }

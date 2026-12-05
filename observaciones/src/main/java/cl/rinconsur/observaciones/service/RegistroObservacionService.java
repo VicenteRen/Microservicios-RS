@@ -49,28 +49,76 @@ public class RegistroObservacionService {
     }
 
     public List<RegistroObservacion> filtrar(
+            List<Long> usuarioIds,
             Long usuarioId,
+            String fechaDesde,
+            String fechaHasta,
             String fecha,
-            String acceso,
-            String nombreObservador
+            List<String> accesos,
+            String acceso
     ) {
-        String fechaNormalizada = validarYNormalizarFecha(fecha);
-        if (fechaNormalizada == null) {
+        String fechaInicioTexto = limpiarTexto(fechaDesde);
+        if (fechaInicioTexto == null) {
+            fechaInicioTexto = limpiarTexto(fecha);
+        }
+        if (fechaInicioTexto == null) {
             return List.of();
         }
 
-        String accesoLimpio = limpiarTexto(acceso);
-        String nombreLimpio = limpiarTexto(nombreObservador);
+        LocalDate desde = parsearYValidarFecha(
+                fechaInicioTexto,
+                "La fecha de inicio no puede ser posterior al día de hoy"
+        );
 
-        String fechaPrefijo = fechaNormalizada + "%";
-        String accesoPatron = (accesoLimpio != null) ? "%" + accesoLimpio.toLowerCase() + "%" : null;
-        String nombrePatron = (nombreLimpio != null) ? "%" + nombreLimpio.toLowerCase() + "%" : null;
+        String fechaFinTexto = limpiarTexto(fechaHasta);
+        LocalDate hasta = (fechaFinTexto != null)
+                ? parsearYValidarFecha(
+                        fechaFinTexto,
+                        "La fecha de término no puede ser posterior al día de hoy"
+                )
+                : desde;
+
+        if (hasta.isBefore(desde)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "La fecha de término no puede ser anterior a la fecha de inicio"
+            );
+        }
+
+        java.util.LinkedHashSet<Long> idsSet = new java.util.LinkedHashSet<>();
+        if (usuarioIds != null) {
+            usuarioIds.stream().filter(java.util.Objects::nonNull).forEach(idsSet::add);
+        }
+        if (usuarioId != null) {
+            idsSet.add(usuarioId);
+        }
+
+        java.util.LinkedHashSet<String> accesosSet = new java.util.LinkedHashSet<>();
+        if (accesos != null) {
+            accesos.stream()
+                    .map(this::limpiarTexto)
+                    .filter(java.util.Objects::nonNull)
+                    .map(String::toLowerCase)
+                    .forEach(accesosSet::add);
+        }
+        String accesoUnico = limpiarTexto(acceso);
+        if (accesoUnico != null) {
+            accesosSet.add(accesoUnico.toLowerCase());
+        }
+
+        boolean filtrarUsuarios = !idsSet.isEmpty();
+        List<Long> idsParam = filtrarUsuarios ? List.copyOf(idsSet) : List.of(-1L);
+
+        boolean filtrarAccesos = !accesosSet.isEmpty();
+        List<String> accesosParam = filtrarAccesos ? List.copyOf(accesosSet) : List.of("__SIN_FILTRO__");
 
         return repository.filtrarObservaciones(
-                usuarioId,
-                fechaPrefijo,
-                accesoPatron,
-                nombrePatron
+                desde,
+                hasta,
+                filtrarUsuarios,
+                idsParam,
+                filtrarAccesos,
+                accesosParam
         );
     }
 
@@ -192,20 +240,15 @@ public class RegistroObservacionService {
         return valor.trim();
     }
 
-    private String validarYNormalizarFecha(String fecha) {
-        String limpia = limpiarTexto(fecha);
-        if (limpia == null) {
-            return null;
-        }
-
-        DateTimeFormatter formatoDestino = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private LocalDate parsearYValidarFecha(String fecha, String mensajeFechaFutura) {
+        DateTimeFormatter formatoDdMmYyyy = DateTimeFormatter.ofPattern("dd/MM/yyyy");
         LocalDate fechaParseada;
 
         try {
-            if (limpia.matches("\\d{4}-\\d{2}-\\d{2}")) {
-                fechaParseada = LocalDate.parse(limpia);
+            if (fecha.matches("\\d{4}-\\d{2}-\\d{2}")) {
+                fechaParseada = LocalDate.parse(fecha);
             } else {
-                fechaParseada = LocalDate.parse(limpia, formatoDestino);
+                fechaParseada = LocalDate.parse(fecha, formatoDdMmYyyy);
             }
         } catch (DateTimeParseException e) {
             throw new ResponseStatusException(
@@ -217,10 +260,10 @@ public class RegistroObservacionService {
         if (fechaParseada.isAfter(LocalDate.now())) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "La fecha no puede ser posterior al día de hoy"
+                    mensajeFechaFutura
             );
         }
 
-        return fechaParseada.format(formatoDestino);
+        return fechaParseada;
     }
 }
