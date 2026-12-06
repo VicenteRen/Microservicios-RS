@@ -4,12 +4,12 @@ import cl.rinconsur.observaciones.model.RegistroObservacion;
 import cl.rinconsur.observaciones.repository.RegistroObservacionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.HttpClientErrorException;
@@ -32,6 +32,7 @@ class RegistroObservacionServiceAdicionalTest {
     @Mock private RegistroObservacionRepository repository;
     private RegistroObservacionService service;
     private RestClient usuariosClient;
+    private RestClient accesosClient;
     private RestClient.RequestBodyUriSpec uriSpec;
     private RestClient.RequestBodySpec bodySpec;
     private RestClient.ResponseSpec responseSpec;
@@ -40,7 +41,34 @@ class RegistroObservacionServiceAdicionalTest {
     void configurar() {
         service = new RegistroObservacionService(repository);
         usuariosClient = mock(RestClient.class);
+        accesosClient = mock(RestClient.class);
         ReflectionTestUtils.setField(service, "usuariosClient", usuariosClient);
+        ReflectionTestUtils.setField(service, "accesosClient", accesosClient);
+    }
+
+    private void prepararTurnoValido(long usuarioId) {
+        RestClient.RequestHeadersUriSpec<?> getUsuarioSpec = mock(RestClient.RequestHeadersUriSpec.class);
+        RestClient.RequestHeadersSpec<?> usuarioHeadersSpec = mock(RestClient.RequestHeadersSpec.class);
+        RestClient.ResponseSpec usuarioResponseSpec = mock(RestClient.ResponseSpec.class);
+
+        doReturn(getUsuarioSpec).when(usuariosClient).get();
+        doReturn(usuarioHeadersSpec).when(getUsuarioSpec)
+                .uri("/api/usuarios/turnos/observadores/{id}/hoy", usuarioId);
+        when(usuarioHeadersSpec.retrieve()).thenReturn(usuarioResponseSpec);
+        when(usuarioResponseSpec.body(RegistroObservacionService.EstadoTurnoApi.class))
+                .thenReturn(new RegistroObservacionService.EstadoTurnoApi(true, "EN_TURNO", 10L));
+
+        RestClient.RequestHeadersUriSpec<?> getAccesoSpec = mock(RestClient.RequestHeadersUriSpec.class);
+        RestClient.RequestHeadersSpec<?> accesoHeadersSpec = mock(RestClient.RequestHeadersSpec.class);
+        RestClient.ResponseSpec accesoResponseSpec = mock(RestClient.ResponseSpec.class);
+
+        doReturn(getAccesoSpec).when(accesosClient).get();
+        doReturn(accesoHeadersSpec).when(getAccesoSpec).uri("/api/accesos/activos");
+        when(accesoHeadersSpec.retrieve()).thenReturn(accesoResponseSpec);
+        when(accesoResponseSpec.body(RegistroObservacionService.AccesoApi[].class))
+                .thenReturn(new RegistroObservacionService.AccesoApi[]{
+                        new RegistroObservacionService.AccesoApi(10L, "A1", "Acceso Norte")
+                });
     }
 
     private void prepararPeticionLogin() {
@@ -88,9 +116,11 @@ class RegistroObservacionServiceAdicionalTest {
 
     @Test
     void guardar_transitoAlternativo_reiniciaIdentificadorYEstado() {
+        prepararTurnoValido(3L);
         RegistroObservacion obs = registro(3L, false);
         obs.setClasificacion("tRaNsItO");
         obs.setTieneComprasExternas(true);
+        obs.setAccesoDestino("A1 - Acceso Norte");
         when(repository.save(obs)).thenReturn(obs);
         RegistroObservacion resultado = service.guardar(obs);
         assertSame(obs, resultado);
@@ -228,9 +258,11 @@ class RegistroObservacionServiceAdicionalTest {
 
     @Test
     void guardar_clasificacionSinEspecificarNoCambiaLasCompras() {
+        prepararTurnoValido(7L);
         RegistroObservacion obs = registro(7L, false);
         obs.setClasificacion(null);
         obs.setTieneComprasExternas(true);
+        obs.setAccesoDestino("A1 - Acceso Norte");
         when(repository.save(obs)).thenReturn(obs);
         assertSame(obs, service.guardar(obs));
         assertTrue(obs.getTieneComprasExternas());
@@ -277,5 +309,4 @@ class RegistroObservacionServiceAdicionalTest {
         login(Map.of("id", 5, "rolId", 1));
         verificarError(403, "12345678-9", "Clave123!", "Registro duplicado");
     }
-
 }

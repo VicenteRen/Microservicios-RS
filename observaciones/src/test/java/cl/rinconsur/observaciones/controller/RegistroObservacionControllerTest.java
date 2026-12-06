@@ -28,6 +28,38 @@ class RegistroObservacionControllerTest {
     @MockitoBean 
     private RegistroObservacionService observacionService;
 
+
+    @Test
+    void filtrar_conRangoYMultiplesParametros_retornaOk() throws Exception {
+        RegistroObservacion obs = new RegistroObservacion();
+        obs.setId(10L);
+        obs.setClasificacion("Visita");
+        obs.setAccesoDestino("A3 - Estacionamiento");
+        obs.setFechaHora("05/12/2026 18:22");
+        obs.setUsuarioId(2L);
+        obs.setNombreObservador("Testeando Examen");
+        obs.setActivo(true);
+
+        when(observacionService.filtrar(
+                List.of(1L, 2L),
+                null,
+                "24/11/2026",
+                "05/12/2026",
+                null,
+                List.of("A1 - Acceso Norte", "A3 - Estacionamiento"),
+                null
+        )).thenReturn(List.of(obs));
+
+        mockMvc.perform(get("/api/observaciones/filtrar")
+                .param("fechaDesde", "24/11/2026")
+                .param("fechaHasta", "05/12/2026")
+                .param("usuarioIds", "1", "2")
+                .param("accesos", "A1 - Acceso Norte", "A3 - Estacionamiento"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(10))
+                .andExpect(jsonPath("$[0].accesoDestino").value("A3 - Estacionamiento"));
+    }
+
     @Test
     void guardar_observacionValida_retornaCreated() throws Exception {
         RegistroObservacion obs = new RegistroObservacion();

@@ -272,13 +272,13 @@ public class RegistroObservacionService {
         return fechaParseada;
     }
 
-    private record EstadoTurnoApi(
+    record EstadoTurnoApi(
             boolean permitido,
             String estado,
             Long accesoId
     ) {}
 
-    private record AccesoApi(
+    record AccesoApi(
             Long id,
             String codigo,
             String nombre
