@@ -10,6 +10,8 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 
 import java.util.List;
 
@@ -32,7 +34,13 @@ public class RegistroObservacionController {
         this.service = service;
     }
 
-    @Operation(summary = "Registrar nueva observación", description = "Guarda un nuevo conteo de persona en terreno con estado activo.")
+    @Operation(summary = "Registrar nueva observación", description = "Guarda una observación cuando el observador tiene un turno activo y el acceso corresponde a su asignación vigente.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "201", description = "Observación registrada correctamente"),
+        @ApiResponse(responseCode = "400", description = "Datos de registro inválidos"),
+        @ApiResponse(responseCode = "403", description = "Observador sin turno activo o acceso no autorizado"),
+        @ApiResponse(responseCode = "503", description = "No fue posible verificar el turno del observador")
+    })
     @PostMapping
     public ResponseEntity<RegistroObservacion> guardar(@Valid @RequestBody RegistroObservacion registro) {
         RegistroObservacion guardado = service.guardar(registro);

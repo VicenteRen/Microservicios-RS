@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.client.RestClientException;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -23,12 +24,16 @@ public class RegistroObservacionService {
 
     private final RestClient usuariosClient =
             RestClient.create("http://localhost:8082");
+    private final RestClient accesosClient =
+        RestClient.create("http://localhost:8083");
 
     public RegistroObservacionService(RegistroObservacionRepository repository) {
         this.repository = repository;
     }
 
     public RegistroObservacion guardar(RegistroObservacion registro) {
+        validarTurno(registro);
+        
         registro.setId(null);
         registro.setActivo(true);
 
@@ -265,5 +270,81 @@ public class RegistroObservacionService {
         }
 
         return fechaParseada;
+    }
+
+    private record EstadoTurnoApi(
+            boolean permitido,
+            String estado,
+            Long accesoId
+    ) {}
+
+    private record AccesoApi(
+            Long id,
+            String codigo,
+            String nombre
+    ) {}
+
+    private void validarTurno(RegistroObservacion registro) {
+
+        try {
+            EstadoTurnoApi turno = usuariosClient.get()
+                    .uri("/api/usuarios/turnos/observadores/{id}/hoy",
+                            registro.getUsuarioId())
+                    .retrieve()
+                    .body(EstadoTurnoApi.class);
+
+            if (turno == null || !turno.permitido()) {
+                throw new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "No tienes un turno activo. Contacta al administrador"
+                );
+            }
+
+            AccesoApi[] accesos = accesosClient.get()
+                    .uri("/api/accesos/activos")
+                    .retrieve()
+                    .body(AccesoApi[].class);
+
+            if (accesos != null) {
+                for (AccesoApi acceso : accesos) {
+                    if (acceso.id().equals(turno.accesoId())) {
+                        String etiqueta = acceso.codigo() + " - " + acceso.nombre();
+
+                        if (!etiqueta.equals(registro.getAccesoDestino())) {
+                            throw new ResponseStatusException(
+                                    HttpStatus.FORBIDDEN,
+                                    "Solo puedes registrar en tu acceso asignado"
+                            );
+                        }
+
+                        return;
+                    }
+                }
+            }
+
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "El acceso asignado no está habilitado"
+            );
+
+        } catch (RestClientResponseException e) {
+            if (e.getStatusCode().is4xxClientError()) {
+                throw new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "No fue posible autorizar al observador"
+                );
+            }
+
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "No fue posible verificar el turno"
+            );
+
+        } catch (RestClientException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "No fue posible verificar el turno"
+            );
+        }
     }
 }
